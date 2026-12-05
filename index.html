@@ -627,11 +627,11 @@ svg.ico{width:20px;height:20px;fill:currentColor;flex:none;display:block}
   width:100%;max-width:560px;margin:0 auto;overflow-y:auto;
 }
 .npfull-art{
-  width:min(100%,420px,56vh);aspect-ratio:1;border-radius:10px;overflow:hidden;flex:none;
+  width:var(--cover-size);aspect-ratio:1;border-radius:10px;overflow:hidden;flex:none;position:relative;z-index:1;
   background:linear-gradient(135deg,#3c3c3c,#141414);display:grid;place-items:center;color:#9b9b9b;
   box-shadow:0 22px 60px rgba(0,0,0,.6);margin:0 auto;
 }
-.npfull-art img{width:100%;height:100%;object-fit:cover}
+.npfull-art img{position:relative;z-index:0;width:100%;height:100%;object-fit:cover}
 .npfull-art .ico{width:64px;height:64px;opacity:.5}
 .npfull-meta{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
 .npfull-text{min-width:0}
@@ -664,7 +664,7 @@ svg.ico{width:20px;height:20px;fill:currentColor;flex:none;display:block}
 .np-link .ico{width:15px;height:15px}
 .np-link span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:520px){
-  .npfull-art{width:min(100%,74vw,46vh)}
+  .npfull-stage{--cover-size:min(100%,74vw,46vh)}
   .npfull-body{gap:12px}
 }
 body.np-open{overflow:hidden}
@@ -727,9 +727,9 @@ body.np-open{overflow:hidden}
 /* ============================================================
    Тексты песен (синхронизированные LRC)
    ============================================================ */
-.npfull-stage{position:relative;display:flex;flex-direction:column;min-height:0;flex:1;align-items:stretch}
+.npfull-stage{position:relative;display:flex;flex-direction:column;min-height:0;flex:1;align-items:stretch;isolation:isolate;--cover-size:min(100%,420px,56vh)}
 .np-lyrics{
-  display:flex;flex-direction:column;min-height:0;flex:1;
+  position:relative;z-index:2;display:flex;flex-direction:column;min-height:0;flex:1;
   background:rgba(0,0,0,.22);border-radius:12px;overflow:hidden;
   box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);
 }
@@ -877,10 +877,12 @@ body.karaoke .np-full-hint{display:none}
 .dupe-meta{grid-area:meta;font-size:11.5px;color:var(--text-mute);font-variant-numeric:tabular-nums}
 
 /* ============================================================
-   Живая обложка: свечение в цвет обложки, дыхание и пульс в такт
+   Живая обложка: переключаемые визуальные эффекты (без Web Audio)
    ============================================================ */
 .npfull{--pulse:0;--accent-rgb:30,215,96}
-.npfull-art{position:relative}
+.npfull-art::before,.npfull-art::after{
+  content:"";position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;
+}
 body.living-art .npfull-art{
   transform:scale(calc(1 + var(--pulse) * .018));
   box-shadow:0 22px 60px rgba(0,0,0,.6),
@@ -888,22 +890,81 @@ body.living-art .npfull-art{
   transition:transform .1s linear,box-shadow .1s linear;
 }
 body.living-art .npfull-art img{will-change:transform;backface-visibility:hidden}
-body.living-art.is-playing .npfull-art.has-art img{animation:artBreathe 16s ease-in-out infinite}
+body.living-art.is-playing #npFull.open .npfull-art.has-art img{animation:artBreathe 16s ease-in-out infinite}
 @keyframes artBreathe{
   0%,100%{transform:scale(1.004)}
   50%{transform:scale(1.052)}
 }
-body.living-art .npfull-art.has-art::after{
-  content:"";position:absolute;inset:-10%;pointer-events:none;
+
+/* Сохраняем привычный эффект световой линии */
+body.living-art #npFull.open[data-living-effect="line"] .npfull-art.has-art::after{
   background:linear-gradient(104deg,transparent 38%,rgba(255,255,255,.15) 50%,transparent 62%);
   transform:translateX(-130%);opacity:0;
 }
-body.living-art.is-playing .npfull-art.has-art::after{animation:artSweep 11s ease-in-out infinite}
+body.living-art.is-playing #npFull.open[data-living-effect="line"] .npfull-art.has-art::after{animation:artSweep 11s ease-in-out infinite}
 @keyframes artSweep{
   0%,74%{transform:translateX(-130%);opacity:0}
   82%{opacity:.85}
   100%{transform:translateX(130%);opacity:0}
 }
+
+/* Космос: цветная туманность и медленно мерцающие звёзды */
+body.living-art #npFull.open[data-living-effect="cosmic"] .npfull-art.has-art::before{
+  opacity:.58;mix-blend-mode:screen;
+  background:
+    radial-gradient(ellipse at 18% 25%,rgba(109,82,255,.46),transparent 46%),
+    radial-gradient(ellipse at 80% 72%,rgba(var(--accent-rgb),.34),transparent 44%),
+    radial-gradient(ellipse at 48% 86%,rgba(52,156,255,.24),transparent 42%);
+}
+body.living-art #npFull.open[data-living-effect="cosmic"] .npfull-art.has-art::after{
+  opacity:.58;
+  background:
+    radial-gradient(circle at 12% 19%,rgba(255,255,255,.95) 0 1px,transparent 1.8px),
+    radial-gradient(circle at 75% 16%,rgba(255,255,255,.9) 0 1px,transparent 1.9px),
+    radial-gradient(circle at 89% 43%,rgba(255,255,255,.82) 0 1px,transparent 1.8px),
+    radial-gradient(circle at 22% 66%,rgba(255,255,255,.85) 0 1px,transparent 1.8px),
+    radial-gradient(circle at 62% 81%,rgba(255,255,255,.9) 0 1px,transparent 1.8px),
+    radial-gradient(circle at 43% 39%,rgba(255,255,255,.72) 0 1px,transparent 1.7px);
+}
+body.living-art.is-playing #npFull.open[data-living-effect="cosmic"] .npfull-art.has-art::before{animation:cosmicNebula 17s ease-in-out infinite alternate}
+body.living-art.is-playing #npFull.open[data-living-effect="cosmic"] .npfull-art.has-art::after{animation:cosmicStars 5s ease-in-out infinite alternate}
+@keyframes cosmicNebula{from{transform:scale(1) rotate(-3deg)}to{transform:scale(1.12) rotate(4deg)}}
+@keyframes cosmicStars{from{opacity:.24;transform:translate3d(-1%,1%,0)}to{opacity:.72;transform:translate3d(1%,-1%,0)}}
+
+/* Винил: пластинка выглядывает из-за обложки и вращается во время проигрывания */
+.npfull-vinyl{
+  display:none;position:absolute;top:0;left:50%;width:var(--cover-size);aspect-ratio:1;border-radius:50%;z-index:0;
+  pointer-events:none;opacity:0;transform:translateX(-50%) translateX(34%);
+  background:
+    radial-gradient(circle at 50% 50%,#d5c9a0 0 3.3%,#171719 3.7% 6.5%,transparent 6.9%),
+    repeating-radial-gradient(circle at 50% 50%,rgba(255,255,255,.12) 0 1px,rgba(0,0,0,.42) 1.5px 3.2px),
+    conic-gradient(from 0deg,#101012,#36363b 12%,#111113 25%,#29292e 38%,#0b0b0d 52%,#333338 66%,#101012 82%,#28282c 93%,#101012);
+  box-shadow:0 22px 50px rgba(0,0,0,.58),inset 0 0 0 1px rgba(255,255,255,.13);
+}
+body.living-art #npFull.open[data-living-effect="vinyl"] .npfull-stage.has-art:not(.lyrics-mode) .npfull-vinyl{
+  display:block;opacity:1;animation:vinylSpin 18s linear infinite;animation-play-state:paused;
+}
+body.living-art.is-playing #npFull.open[data-living-effect="vinyl"] .npfull-stage.has-art:not(.lyrics-mode) .npfull-vinyl{animation-play-state:running}
+@keyframes vinylSpin{
+  from{transform:translateX(-50%) translateX(34%) rotate(0deg)}
+  to{transform:translateX(-50%) translateX(34%) rotate(360deg)}
+}
+.npfull-stage.lyrics-mode .npfull-vinyl{display:none!important}
+
+/* Жидкий свет: цветные переливы медленно текут по поверхности */
+body.living-art #npFull.open[data-living-effect="liquid"] .npfull-art.has-art::before{
+  inset:-14%;opacity:.68;mix-blend-mode:screen;border-radius:46%;
+  background:
+    radial-gradient(ellipse 58% 36% at 21% 34%,rgba(73,220,255,.55),transparent 76%),
+    radial-gradient(ellipse 48% 42% at 75% 29%,rgba(192,93,255,.46),transparent 78%),
+    radial-gradient(ellipse 54% 38% at 62% 78%,rgba(var(--accent-rgb),.48),transparent 76%);
+}
+body.living-art.is-playing #npFull.open[data-living-effect="liquid"] .npfull-art.has-art::before{animation:liquidFlow 13s ease-in-out infinite alternate}
+@keyframes liquidFlow{
+  from{transform:translate3d(-3%,1%,0) rotate(-7deg) scale(1.04)}
+  to{transform:translate3d(3%,-2%,0) rotate(8deg) scale(1.12)}
+}
+
 .npfull-glow{
   position:absolute;inset:0;z-index:1;pointer-events:none;opacity:0;mix-blend-mode:screen;
   background:radial-gradient(56% 44% at 50% 40%,
@@ -1096,7 +1157,7 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
 </div>
 <div class="scrim" id="scrim" hidden></div>
 
-<section class="npfull" id="npFull" aria-hidden="true">
+<section class="npfull" id="npFull" data-living-effect="line" aria-hidden="true">
   <div class="npfull-bg" id="npFullBg"></div>
   <div class="npfull-glow" id="npGlow" aria-hidden="true"></div>
   <header class="npfull-top">
@@ -1107,6 +1168,7 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
 
   <div class="npfull-body">
     <div class="npfull-stage">
+      <div class="npfull-vinyl" id="npFullVinyl" aria-hidden="true"></div>
       <div class="npfull-art" id="npFullArt"><svg class="ico"><use href="#i-note"/></svg></div>
 
       <div class="np-lyrics" id="npLyrics" hidden>
@@ -4427,6 +4489,7 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     menu.style.left = Math.max(8, px) + 'px';
     menu.style.top = Math.max(8, py) + 'px';
     menu.onclick = (e) => {
+      e.stopPropagation();
       const btn = e.target.closest('[data-mi]');
       if (!btn) return;
       const it = items[Number(btn.dataset.mi)];
@@ -4851,8 +4914,15 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
      ЖИВАЯ ОБЛОЖКА: свечение, дыхание и мягкая визуальная пульсация.
      Не подключаем аудио к Web Audio: сохраняем обычный путь воспроизведения.
      ============================================================ */
+  const LIVING_EFFECTS = {
+    line: 'Линия',
+    cosmic: 'Космос',
+    vinyl: 'Винил',
+    liquid: 'Жидкий свет'
+  };
   const livingArt = {
     on: true,          // включено ли вообще (настройка, хранится в IndexedDB)
+    effect: 'line',    // текущий визуальный эффект
     raf: 0,
     smooth: 0,
     frames: 0
@@ -4865,7 +4935,10 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
   function applyLivingState() {
     document.body.classList.toggle('living-art', !!livingArt.on);
     const np = $('#npFull');
-    if (np) np.classList.toggle('living', !!livingArt.on);
+    if (np) {
+      np.classList.toggle('living', !!livingArt.on);
+      np.dataset.livingEffect = livingArt.effect;
+    }
     if (!livingArt.on) {
       stopLivingLoop();
       setLivingPulse(0);
@@ -4874,8 +4947,13 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
 
   async function initLivingArt() {
     let saved = null;
-    try { saved = await DB.getMeta('livingArt', null); } catch (e) { saved = null; }
+    let savedEffect = 'line';
+    try {
+      saved = await DB.getMeta('livingArt', null);
+      savedEffect = await DB.getMeta('livingArtEffect', 'line');
+    } catch (e) { /* используем настройки по умолчанию */ }
     livingArt.on = saved === null ? !prefersReducedMotion() : !!saved;
+    livingArt.effect = Object.prototype.hasOwnProperty.call(LIVING_EFFECTS, savedEffect) ? savedEffect : 'line';
     applyLivingState();
   }
 
@@ -4885,6 +4963,27 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     applyLivingState();
     if (livingArt.on && Player.state.playing && isNPOpen()) startLivingLoop();
     toast(livingArt.on ? 'Живая обложка включена' : 'Живая обложка выключена');
+  }
+
+  function setLivingEffect(effect) {
+    if (!Object.prototype.hasOwnProperty.call(LIVING_EFFECTS, effect)) return false;
+    livingArt.effect = effect;
+    const np = $('#npFull');
+    if (np) np.dataset.livingEffect = effect;
+    DB.setMeta('livingArtEffect', effect).catch(() => {});
+    toast('Эффект обложки: ' + LIVING_EFFECTS[effect]);
+    return true;
+  }
+
+  function openLivingEffectMenu() {
+    const menuButton = $('#npFull').querySelector('[data-action="np-menu"]');
+    const rect = menuButton ? menuButton.getBoundingClientRect() : { left: window.innerWidth - 48, bottom: 64 };
+    const items = Object.keys(LIVING_EFFECTS).map((effect) => ({
+      text: LIVING_EFFECTS[effect],
+      icon: livingArt.effect === effect ? 'check' : '',
+      action: () => setLivingEffect(effect)
+    }));
+    showMenu(Math.max(8, rect.left - 190), Math.max(8, rect.bottom + 6), items);
   }
 
   function setLivingPulse(v) {
@@ -5246,6 +5345,7 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
           { sep: true },
           { text: npView.karaoke ? 'Выйти из караоке' : 'Караоке-режим', icon: 'expand', action: () => toggleKaraoke() },
           { text: livingArt.on ? 'Живая обложка: вкл' : 'Живая обложка: выкл', icon: 'disc', action: () => toggleLivingArt() },
+          { text: 'Эффект обложки: ' + LIVING_EFFECTS[livingArt.effect] + '…', icon: 'disc', action: () => openLivingEffectMenu() },
           { text: 'Таймер сна…', icon: 'timer', action: () => { const r = $('#npFull').querySelector('[data-action="np-menu"]').getBoundingClientRect(); sleepMenu(r.left - 200, r.bottom + 6); } }
         ]);
         break;
@@ -5473,6 +5573,8 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
       $('#npFullTitle').textContent = 'Ничего не играет';
       $('#npFullArtist').textContent = '';
       $('#npFullArt').innerHTML = ICON('note');
+      $('#npFullArt').classList.remove('has-art');
+      np.querySelector('.npfull-stage').classList.remove('has-art');
       $('#npFullAlbum').textContent = 'Альбом';
       $('#npFullLike').innerHTML = ICON('heart');
       $('#npFullLike').classList.remove('liked');
@@ -5486,6 +5588,7 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     const cover = Files.coverUrl(cur);
     $('#npFullArt').innerHTML = cover ? `<img src="${cover}" alt="">` : ICON('note');
     $('#npFullArt').classList.toggle('has-art', !!cover);
+    np.querySelector('.npfull-stage').classList.toggle('has-art', !!cover);
     const like = $('#npFullLike');
     like.classList.toggle('liked', isLiked(cur.id));
     like.innerHTML = ICON(isLiked(cur.id) ? 'heart-fill' : 'heart');
@@ -6940,9 +7043,11 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     npView.tab = on ? 'lyrics' : 'art';
     const panel = $('#npLyrics');
     const art = $('#npFullArt');
+    const stage = $('#npFull').querySelector('.npfull-stage');
     if (!panel || !art) return;
     panel.hidden = !on;
     art.hidden = on;
+    if (stage) stage.classList.toggle('lyrics-mode', on);
     if (on) {
       renderLyrics(true);
       const track = Player.current();
@@ -6980,7 +7085,7 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
 
   /* ---------- публичный API (для отладки и тестов) ---------- */
   window.SpotClone = {
-    version: '1.8.0',
+    version: '1.9.0',
     state: state,
     Player: Player,
     livingArt: livingArt,
@@ -6998,6 +7103,8 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     exportContext: exportContext,
     Player: Player,
     livingArt: livingArt,
+    livingEffects: LIVING_EFFECTS,
+    setLivingEffect: setLivingEffect,
     migrateAdtsTracks: migrateAdtsTracks,
     prepareAudio: prepareAudio,
     audioMimeFor: audioMimeFor,
