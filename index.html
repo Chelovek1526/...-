@@ -600,12 +600,14 @@ svg.ico{width:20px;height:20px;fill:currentColor;flex:none;display:block}
 }
 .np-open:hover{background:rgba(255,255,255,.08)}
 .npfull{
-  position:fixed;inset:0;z-index:150;display:flex;flex-direction:column;
+  position:fixed;top:0;left:0;right:0;z-index:150;display:flex;flex-direction:column;
+  height:var(--np-visible-height,100vh);
   transform:translateY(100%);transition:transform .34s cubic-bezier(.32,.72,0,1);
   will-change:transform;overflow:hidden;
   background:#0b0b0b;              /* непрозрачная подложка: под плеером ничего не видно */
   isolation:isolate;
 }
+@supports (height:100dvh){.npfull{height:var(--np-visible-height,100dvh)}}
 .npfull.open{transform:translateY(0)}
 .npfull[hidden]{display:none}
 .npfull-bg{
@@ -622,7 +624,7 @@ svg.ico{width:20px;height:20px;fill:currentColor;flex:none;display:block}
 }
 .npfull-kicker{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:rgba(255,255,255,.75);font-weight:700}
 .npfull-body{
-  position:relative;z-index:2;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;
+  position:relative;z-index:2;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start;
   gap:clamp(14px,3vh,26px);padding:0 clamp(20px,6vw,40px) max(26px,env(safe-area-inset-bottom));
   width:100%;max-width:560px;margin:0 auto;overflow-y:auto;
 }
@@ -664,7 +666,7 @@ svg.ico{width:20px;height:20px;fill:currentColor;flex:none;display:block}
 .np-link .ico{width:15px;height:15px}
 .np-link span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:520px){
-  .npfull-stage{--cover-size:min(100%,74vw,46vh)}
+  .npfull-stage{--cover-size:min(100%,74vw,var(--np-cover-max,46vh))}
   .npfull-body{gap:12px}
 }
 body.np-open{overflow:hidden}
@@ -727,7 +729,8 @@ body.np-open{overflow:hidden}
 /* ============================================================
    Тексты песен (синхронизированные LRC)
    ============================================================ */
-.npfull-stage{position:relative;display:flex;flex-direction:column;min-height:0;flex:1;align-items:stretch;isolation:isolate;--cover-size:min(100%,420px,56vh)}
+.npfull-stage{position:relative;display:flex;flex-direction:column;min-height:var(--cover-size);flex:1 0 var(--cover-size);align-items:stretch;isolation:isolate;--cover-size:min(100%,420px,var(--np-cover-max-wide,56vh))}
+.npfull-stage.lyrics-mode{min-height:0;flex:1 1 0}
 .np-lyrics{
   position:relative;z-index:2;display:flex;flex-direction:column;min-height:0;flex:1;
   background:rgba(0,0,0,.22);border-radius:12px;overflow:hidden;
@@ -955,9 +958,10 @@ body.living-art.is-playing #npFull.open[data-living-effect="vinyl"] .npfull-stag
 body.living-art #npFull.open[data-living-effect="liquid"] .npfull-art.has-art::before{
   inset:-14%;opacity:.68;mix-blend-mode:screen;border-radius:46%;
   background:
-    radial-gradient(ellipse 58% 36% at 21% 34%,rgba(73,220,255,.55),transparent 76%),
-    radial-gradient(ellipse 48% 42% at 75% 29%,rgba(192,93,255,.46),transparent 78%),
-    radial-gradient(ellipse 54% 38% at 62% 78%,rgba(var(--accent-rgb),.48),transparent 76%);
+    radial-gradient(ellipse 58% 36% at 20% 20%,rgba(var(--liquid-tl-rgb,var(--accent-rgb)),.58),transparent 76%),
+    radial-gradient(ellipse 48% 42% at 80% 22%,rgba(var(--liquid-tr-rgb,var(--accent-rgb)),.50),transparent 78%),
+    radial-gradient(ellipse 54% 38% at 20% 80%,rgba(var(--liquid-bl-rgb,var(--accent-rgb)),.44),transparent 76%),
+    radial-gradient(ellipse 54% 38% at 80% 80%,rgba(var(--liquid-br-rgb,var(--accent-rgb)),.50),transparent 76%);
 }
 body.living-art.is-playing #npFull.open[data-living-effect="liquid"] .npfull-art.has-art::before{animation:liquidFlow 13s ease-in-out infinite alternate}
 @keyframes liquidFlow{
@@ -2924,7 +2928,8 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     route: { name: 'home', id: null },
     currentList: [],
     uploading: false,
-    accentCache: new Map()
+    accentCache: new Map(),
+    coverPaletteCache: new Map()
   };
 
   const el = {};
@@ -2938,6 +2943,7 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     el.storageInfo = $('#storageInfo');
     el.main = $('#main');
 
+    initPlayerViewport();
     bindEvents();
 
     try {
@@ -3069,33 +3075,87 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     });
   }
 
-  /* ============================ accents (цвет из обложки) ============================ */
-  function accentForCover(coverUrl) {
+  /* ============================ accents and corner palette ============================ */
+  function sampleCoverRegion(data, width, height, x0, y0, regionWidth, regionHeight, preferVivid) {
+    let allR = 0, allG = 0, allB = 0, allWeight = 0;
+    let vividR = 0, vividG = 0, vividB = 0, vividWeight = 0;
+    const x1 = Math.min(width, x0 + regionWidth);
+    const y1 = Math.min(height, y0 + regionHeight);
+    for (let y = Math.max(0, y0); y < y1; y++) {
+      for (let x = Math.max(0, x0); x < x1; x++) {
+        const i = (y * width + x) * 4;
+        const alpha = (data[i + 3] == null ? 255 : data[i + 3]) / 255;
+        if (alpha < 0.12) continue;
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        allR += r * alpha; allG += g * alpha; allB += b * alpha; allWeight += alpha;
+        const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+        const luma = r * 0.2126 + g * 0.7152 + b * 0.0722;
+        if (!preferVivid || (chroma >= 18 && luma >= 28)) {
+          vividR += r * alpha; vividG += g * alpha; vividB += b * alpha; vividWeight += alpha;
+        }
+      }
+    }
+    const weight = vividWeight || allWeight;
+    if (!weight) return null;
+    const sums = vividWeight ? [vividR, vividG, vividB] : [allR, allG, allB];
+    const boost = (v) => Math.round(clamp((v / weight) * 1.1 + 18, 0, 255));
+    return sums.map(boost).join(',');
+  }
+
+  /** Усредняет четыре небольшие угловые области; тёмные/нейтральные углы заменяет общим цветом. */
+  function extractCoverPalette(data, width, height) {
+    if (!data || !width || !height || data.length < width * height * 4) return null;
+    const average = sampleCoverRegion(data, width, height, 0, 0, width, height, false) || '30,215,96';
+    const size = Math.max(2, Math.round(Math.min(width, height) * 0.2));
+    const getCorner = (x, y) => {
+      const rgb = sampleCoverRegion(data, width, height, x, y, size, size, true)
+        || sampleCoverRegion(data, width, height, x, y, size, size, false)
+        || average;
+      const values = rgb.split(',').map(Number);
+      const chroma = Math.max(...values) - Math.min(...values);
+      const luma = values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
+      return luma < 48 || chroma < 16 ? average : rgb;
+    };
+    return {
+      average,
+      corners: {
+        tl: getCorner(0, 0),
+        tr: getCorner(Math.max(0, width - size), 0),
+        bl: getCorner(0, Math.max(0, height - size)),
+        br: getCorner(Math.max(0, width - size), Math.max(0, height - size))
+      }
+    };
+  }
+
+  function paletteForCover(coverUrl) {
     if (!coverUrl) return Promise.resolve(null);
-    if (state.accentCache.has(coverUrl)) return Promise.resolve(state.accentCache.get(coverUrl));
+    if (state.coverPaletteCache.has(coverUrl)) return Promise.resolve(state.coverPaletteCache.get(coverUrl));
     return new Promise((resolve) => {
       const img = new Image();
       img.onload = () => {
         try {
           const c = document.createElement('canvas');
-          c.width = 12; c.height = 12;
+          c.width = 48; c.height = 48;
           const ctx = c.getContext('2d');
-          ctx.drawImage(img, 0, 0, 12, 12);
-          const d = ctx.getImageData(0, 0, 12, 12).data;
-          let r = 0, g = 0, b = 0, n = 0;
-          for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
-          r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
-          // чуть поднимаем яркость, чтобы градиент читался
-          const boost = (v) => Math.round(clamp(v * 1.1 + 18, 0, 255));
-          const rgb = [boost(r), boost(g), boost(b)];
-          const val = rgb.join(',');
-          state.accentCache.set(coverUrl, val);
-          resolve(val);
+          if (!ctx) { resolve(null); return; }
+          ctx.drawImage(img, 0, 0, 48, 48);
+          const palette = extractCoverPalette(ctx.getImageData(0, 0, 48, 48).data, 48, 48);
+          if (palette) {
+            state.coverPaletteCache.set(coverUrl, palette);
+            state.accentCache.set(coverUrl, palette.average);
+          }
+          resolve(palette);
         } catch (e) { resolve(null); }
       };
       img.onerror = () => resolve(null);
       img.src = coverUrl;
     });
+  }
+
+  function accentForCover(coverUrl) {
+    if (!coverUrl) return Promise.resolve(null);
+    if (state.accentCache.has(coverUrl)) return Promise.resolve(state.accentCache.get(coverUrl));
+    return paletteForCover(coverUrl).then((palette) => palette ? palette.average : null);
   }
 
   function accentFor(track) {
@@ -5531,11 +5591,34 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
   /* ============================================================
      ПОЛНОЭКРАННЫЙ ПЛЕЕР
      ============================================================ */
+  function syncPlayerViewport() {
+    const np = $('#npFull');
+    if (!np) return;
+    const vv = window.visualViewport;
+    const height = vv && Number(vv.height) > 0 ? Number(vv.height) : Number(window.innerHeight) || 0;
+    if (height > 0) {
+      np.style.setProperty('--np-visible-height', Math.round(height) + 'px');
+      np.style.setProperty('--np-cover-max', Math.round(height * 0.46) + 'px');
+      np.style.setProperty('--np-cover-max-wide', Math.round(height * 0.56) + 'px');
+    }
+  }
+
+  function initPlayerViewport() {
+    syncPlayerViewport();
+    window.addEventListener('resize', syncPlayerViewport, { passive: true });
+    const vv = window.visualViewport;
+    if (vv && typeof vv.addEventListener === 'function') {
+      vv.addEventListener('resize', syncPlayerViewport, { passive: true });
+      vv.addEventListener('scroll', syncPlayerViewport, { passive: true });
+    }
+  }
+
   function isNPOpen() { return $('#npFull').classList.contains('open'); }
 
   function openNP() {
     const np = $('#npFull');
     if (!np) return;
+    syncPlayerViewport();
     requestAnimationFrame(() => {
       np.classList.add('open');
       np.setAttribute('aria-hidden', 'false');
@@ -5570,6 +5653,9 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     $('#npRepeat').classList.toggle('on', rep !== 'off');
 
     if (!cur) {
+      np.style.removeProperty('--accent-rgb');
+      ['tl', 'tr', 'bl', 'br'].forEach((corner) => np.style.removeProperty('--liquid-' + corner + '-rgb'));
+      $('#npFullBg').style.background = 'linear-gradient(180deg,#2a2a2a,#0b0b0b 78%)';
       $('#npFullTitle').textContent = 'Ничего не играет';
       $('#npFullArtist').textContent = '';
       $('#npFullArt').innerHTML = ICON('note');
@@ -5594,14 +5680,21 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     like.innerHTML = ICON(isLiked(cur.id) ? 'heart-fill' : 'heart');
 
     if (forceAccent) {
-      accentFor(cur).then((rgb) => {
-        if (!rgb) {
+      paletteForCover(cover).then((palette) => {
+        if (Player.current() !== cur || Files.coverUrl(cur) !== cover) return;
+        const playerPanel = $('#npFull');
+        if (!palette) {
+          playerPanel.style.removeProperty('--accent-rgb');
+          ['tl', 'tr', 'bl', 'br'].forEach((corner) => playerPanel.style.removeProperty('--liquid-' + corner + '-rgb'));
           $('#npFullBg').style.background = 'linear-gradient(180deg,#2a2a2a,#0b0b0b 78%)';
           return;
         }
-        // только непрозрачные цвета: под плеером не должно быть видно интерфейс
+        const rgb = palette.average;
         const parts = rgb.split(',').map(Number);
-        $('#npFull').style.setProperty('--accent-rgb', rgb);
+        playerPanel.style.setProperty('--accent-rgb', rgb);
+        ['tl', 'tr', 'bl', 'br'].forEach((corner) => {
+          playerPanel.style.setProperty('--liquid-' + corner + '-rgb', palette.corners[corner] || rgb);
+        });
         const shade = (k) => `rgb(${parts.map((c) => Math.round(c * k)).join(',')})`;
         $('#npFullBg').style.background =
           `linear-gradient(180deg, ${shade(0.85)} 0%, ${shade(0.45)} 45%, #0b0b0b 80%, #000 100%)`;
@@ -6329,6 +6422,7 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
         state.albums = [];
         state.recent = [];
         state.accentCache.clear();
+        state.coverPaletteCache.clear();
         ensureLiked();
       }
 
@@ -7085,7 +7179,7 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
 
   /* ---------- публичный API (для отладки и тестов) ---------- */
   window.SpotClone = {
-    version: '1.9.0',
+    version: '1.10.0',
     state: state,
     Player: Player,
     livingArt: livingArt,
@@ -7099,6 +7193,7 @@ body.living-art .npfull-glow{opacity:calc(var(--pulse) * .7)}
     Files: Files,
     Zip: Zip,
     Tags: Tags,
+    extractCoverPalette: extractCoverPalette,
     exportLibrary: exportLibrary,
     exportContext: exportContext,
     Player: Player,
